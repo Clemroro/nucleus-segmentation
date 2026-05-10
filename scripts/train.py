@@ -57,16 +57,22 @@ def main():
     scheduler = ReduceLROnPlateau(optimizer, mode="min", patience=5, factor=0.5, verbose=True)
     criterion = BCEDiceLoss(bce_weight=0.5)
 
-    print("⚠️  Chargez votre DataLoader dans src/data/dataset.py puis connectez-le ici.")
-    print("    Ce script est le squelette CLI — à compléter avec le dataset réel.")
+    from src.data.dataset import build_dataloaders
 
-    # ── Boucle d'entraînement (à connecter au dataset) ────────────────────────
-    # from src.data.dataset import NucleusDataset, get_loaders
-    # train_loader, val_loader = get_loaders(args.data_dir, args.batch_size, args.img_size, args.val_split)
-    # best_val_loss = float("inf")
-    # for epoch in range(args.epochs):
-    #     model.train()
-    #     ...
+    train_loader, val_loader = build_dataloaders(
+        train_dir=args.data_dir,
+        val_split=args.val_split,
+        img_size=(args.img_size, args.img_size),
+        batch_size=args.batch_size,
+        num_workers=4,
+    )
+    print(f"Train : {len(train_loader.dataset)} samples — Val : {len(val_loader.dataset)} samples")
+
+    # ── Boucle d'entraînement ─────────────────────────────────────────────────
+    best_val_loss = float("inf")
+    for epoch in range(args.epochs):
+        model.train()
+        # TODO : implémenter la boucle dans 02_training.ipynb
 
     Path(args.checkpoint).parent.mkdir(parents=True, exist_ok=True)
     print(f"\n✅ Checkpoint sera sauvegardé dans : {args.checkpoint}")
