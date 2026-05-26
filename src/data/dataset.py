@@ -106,9 +106,16 @@ class NucleusDataset(Dataset):
             aug = self.transform(image=image, mask=mask)
             image, mask = aug["image"], aug["mask"]
 
-        # numpy → tensor (albumentations peut déjà retourner des tensors)
+        # numpy → tensor
+        # Deux cas selon que le transform inclut PerChannelNormalize ou non :
+        #   • uint8  → pas de normalisation dans le transform → on divise par 255
+        #   • float32 → PerChannelNormalize a déjà normalisé en z-score → copie directe
         if isinstance(image, np.ndarray):
-            image = torch.from_numpy(image).permute(2, 0, 1).float() / 255.0
+            if image.dtype == np.uint8:
+                image = torch.from_numpy(image).permute(2, 0, 1).float() / 255.0
+            else:
+                # float32 issu de PerChannelNormalize (z-score, non borné)
+                image = torch.from_numpy(np.ascontiguousarray(image)).permute(2, 0, 1)
         if isinstance(mask, np.ndarray):
             mask = torch.from_numpy(mask).unsqueeze(0).float() / 255.0
 

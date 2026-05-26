@@ -17,6 +17,7 @@ from torch.optim.lr_scheduler import ReduceLROnPlateau
 
 from src.models.unet import UNet
 from src.models.losses import BCEDiceLoss
+from src.data.augmentations import get_train_transform, get_val_transform
 
 
 def parse_args():
@@ -29,6 +30,15 @@ def parse_args():
     parser.add_argument("--val_split",   type=float, default=0.15,  help="Fraction du val set (conformal + validation)")
     parser.add_argument("--checkpoint",  type=str,   default="outputs/checkpoints/best_model.pth")
     parser.add_argument("--device",      type=str,   default="auto", choices=["auto", "cpu", "cuda", "mps"])
+    parser.add_argument(
+        "--pos_weight",
+        type=float,
+        default=6.2,
+        help=(
+            "Poids positif pour la BCE (rapport fond/noyaux mesuré sur DSB 2018). "
+            "Amplifie le gradient sur les pixels noyaux pour compenser le déséquilibre 86%%/14%%."
+        ),
+    )
     return parser.parse_args()
 
 
@@ -55,17 +65,27 @@ def main():
     # ── Optimiseur & loss ─────────────────────────────────────────────────────
     optimizer = Adam(model.parameters(), lr=args.lr)
     scheduler = ReduceLROnPlateau(optimizer, mode="min", patience=5, factor=0.5, verbose=True)
-    criterion = BCEDiceLoss(bce_weight=0.5)
+    # pos_weight compense le déséquilibre fond/noyaux (≈ 6.2:1 sur DSB 2018).
+    # La Dice Loss est naturellement robuste au déséquilibre → pas de pondération côté Dice.
+    criterion = BCEDiceLoss(bce_weight=0.5, pos_weight=args.pos_weight)
+    print(f"⚖️  BCEDiceLoss — bce_weight=0.5 | pos_weight={args.pos_weight}")
 
     from src.data.dataset import build_dataloaders
 
+    img_size = (args.img_size, args.img_size)
     train_loader, val_loader = build_dataloaders(
         train_dir=args.data_dir,
         val_split=args.val_split,
-        img_size=(args.img_size, args.img_size),
+        img_size=img_size,
         batch_size=args.batch_size,
         num_workers=4,
+        train_transform=get_train_transform(img_size),
+        val_transform=get_val_transform(img_size),
     )
+    print(
+        f"🔁 Augmentations train : HFlip | VFlip | RandomRotate90 | ElasticTransform | z-score"
+    )
+    print(f"🔁 Augmentations val  : z-score uniquement")
     print(f"Train : {len(train_loader.dataset)} samples — Val : {len(val_loader.dataset)} samples")
 
     # ── Boucle d'entraînement ─────────────────────────────────────────────────
