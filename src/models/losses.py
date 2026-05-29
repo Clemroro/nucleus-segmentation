@@ -53,12 +53,27 @@ class BCEDiceLoss(nn.Module):
         # pour être automatiquement sur le bon device (CPU / CUDA / MPS).
         self._pos_weight_val = pos_weight
 
-    def forward(self, logits: torch.Tensor, targets: torch.Tensor) -> torch.Tensor:
+    def forward(
+        self,
+        logits: torch.Tensor,
+        targets: torch.Tensor,
+        weight_map: Optional[torch.Tensor] = None,
+    ) -> torch.Tensor:
+        """
+        Args:
+            logits:     (B, 1, H, W) — logits bruts du modèle
+            targets:    (B, 1, H, W) — masques binaires ground-truth
+            weight_map: (B, 1, H, W) — pondération par pixel (border weight map).
+                        Appliquée uniquement à la BCE, pas à la Dice Loss.
+                        None = pas de pondération spatiale.
+        """
         pw = None
         if self._pos_weight_val is not None:
             pw = torch.tensor(
                 [self._pos_weight_val], device=logits.device, dtype=logits.dtype
             )
-        bce = F.binary_cross_entropy_with_logits(logits, targets, pos_weight=pw)
+        bce = F.binary_cross_entropy_with_logits(
+            logits, targets, weight=weight_map, pos_weight=pw
+        )
         dice = self.dice(logits, targets)
         return self.bce_weight * bce + (1.0 - self.bce_weight) * dice
