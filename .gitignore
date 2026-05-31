@@ -50,6 +50,11 @@ Thumbs.db
 .env
 *.env
 
+# ── Scripts de débogage ──────────────────────────────────────────────────────
+debug_submission.py
+check_ids.py
+regenerate_rle.py
+
 # ── Logs ──────────────────────────────────────────────────────────────────────
 logs/
 *.log
