@@ -1,8 +1,8 @@
-# 🧬 Nucleus Segmentation — Data Science Bowl 2018
+# Nucleus Segmentation — Data Science Bowl 2018
 
 Projet personnel M1 MIASHS — Segmentation automatique de noyaux cellulaires par deep learning.
 
-## 🎯 Objectif
+## Objectif
 
 Détecter et segmenter les noyaux cellulaires dans des images microscopiques hétérogènes
 (fluorescence, brightfield, H&E...) via un **U-Net**, avec quantification d'incertitude
@@ -12,7 +12,7 @@ Compétition Kaggle : [2018 Data Science Bowl](https://www.kaggle.com/c/data-sci
 
 ---
 
-## 📁 Structure du projet
+## Structure du projet
 
 ```
 nucleus-segmentation/
@@ -54,7 +54,7 @@ nucleus-segmentation/
 
 ---
 
-## 🔧 Techniques & Améliorations
+## Techniques & Améliorations
 
 - **Augmentations d'images** : rotation, flip, elastic deformation (albumentations)
 - **Loss functions** : Dice loss, BCE + Dice, weighted loss maps (border weighting)
@@ -63,7 +63,7 @@ nucleus-segmentation/
 
 ---
 
-## ⚡ Installation
+## Installation
 
 ### 1. Cloner le repo
 
@@ -101,7 +101,7 @@ data/raw/
 
 ---
 
-## 🚀 Utilisation
+## Utilisation
 
 ### Entraînement
 
@@ -124,7 +124,7 @@ jupyter notebook notebooks/
 
 ---
 
-## 🧪 Références
+## Références
 
 - **U-Net** — Ronneberger, Fischer, Brox — MICCAI 2015
 - **Conformal Prediction** — Angelopoulos & Bates — arXiv:2107.07511 (2022)
