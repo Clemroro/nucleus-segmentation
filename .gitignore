@@ -26,6 +26,7 @@ data/processed/
 *.csv
 !data/.gitkeep
 !outputs/submissions/.gitkeep
+outputs/submissions/*.csv
 
 # ── Modèles & checkpoints ─────────────────────────────────────────────────────
 outputs/checkpoints/
@@ -42,6 +43,7 @@ outputs/figures/
 # ── IDE & OS ──────────────────────────────────────────────────────────────────
 .vscode/
 .idea/
+.claude/
 *.swp
 .DS_Store
 Thumbs.db
@@ -59,3 +61,15 @@ regenerate_rle.py
 logs/
 *.log
 runs/
+
+# ── Testing & Coverage ────────────────────────────────────────────────────────
+.pytest_cache/
+.coverage
+htmlcov/
+
+# ── Dépendances lock ──────────────────────────────────────────────────────────
+poetry.lock
+pip-freeze.txt
+
+# ── Configuration locale ──────────────────────────────────────────────────────
+.claude/settings.local.json
