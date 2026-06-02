@@ -1,8 +1,0 @@
-{
-  "permissions": {
-    "allow": [
-      "PowerShell(Get-ChildItem *)",
-      "PowerShell(where.exe jupyter 2>&1; python -m jupyter --version 2>&1)"
-    ]
-  }
-}
