@@ -20,9 +20,11 @@ nucleus-segmentation/
 │   ├── raw/                  # Images brutes (stage1_train, stage1_test, stage2_test)
 │   └── processed/            # Données prétraitées (patches, augmentations)
 ├── notebooks/
-│   ├── 01_exploration.ipynb  # EDA : distribution des images, visualisation masques
-│   ├── 02_training.ipynb     # Entraînement U-Net
-│   └── 03_conformal.ipynb    # Calibration Conformal Prediction
+│   ├── 01_exploration.ipynb       # EDA : distribution des images, visualisation masques
+│   ├── 02_training.ipynb          # Entraînement U-Net
+│   ├── 02_training_GC.ipynb       # Variante Google Colab (GPU)
+│   ├── 03_testing.ipynb           # Inférence test set + RLE + soumissions Kaggle
+│   └── 04_conformal_prediction.ipynb # Conformal Prediction (calibration + intervalles)
 ├── src/
 │   ├── data/
 │   │   ├── dataset.py        # Dataset PyTorch (chargement + masques RLE)
@@ -49,6 +51,15 @@ nucleus-segmentation/
 ├── .gitignore
 └── README.md
 ```
+
+---
+
+## 🔧 Techniques & Améliorations
+
+- **Augmentations d'images** : rotation, flip, elastic deformation (albumentations)
+- **Loss functions** : Dice loss, BCE + Dice, weighted loss maps (border weighting)
+- **Conformal Prediction** : quantification d'incertitude avec intervalles de confiance
+- **Post-processing** : morphological operations, RLE encoding pour soumissions Kaggle
 
 ---
 
