@@ -43,6 +43,9 @@ def run_condition(name, seed, datasets, ckpt_dir, weight_maps=None,
                   epochs=50, batch_size=8, lr=1e-4, device=None):
     """Entraîne une condition, ou recharge son checkpoint s'il est terminé.
 
+    Un checkpoint obtenu avec d'autres réglages (par exemple un essai à
+    1 epoch) n'est pas réutilisé.
+
     Returns:
         (model, ckpt) — ckpt["history"] contient toujours les courbes complètes
     """
@@ -55,10 +58,13 @@ def run_condition(name, seed, datasets, ckpt_dir, weight_maps=None,
 
     if path.exists():
         ckpt = load_checkpoint(model, path, device)
-        if ckpt.get("finished"):
+        wanted = {"epochs": epochs, "lr": lr}
+        same = all(ckpt.get("config", {}).get(k) == v for k, v in wanted.items())
+        if ckpt.get("finished") and same:
             print(f"{path.name} : déjà entraîné (meilleure epoch {ckpt['epoch']}), rechargé")
             return model, ckpt
-        print(f"{path.name} : entraînement interrompu, on recommence")
+        reason = "autres réglages (epochs, lr)" if ckpt.get("finished") else "entraînement interrompu"
+        print(f"{path.name} : {reason}, on recommence")
         set_seed(seed)
         model = cond["model"](in_channels=3, out_channels=1)
 

@@ -59,3 +59,14 @@ def test_same_seed_same_result(fake_dsb, tmp_path, small):
     a = C.run_condition("unet", 1, data, tmp_path / "a", **kw)[1]
     b = C.run_condition("unet", 1, data, tmp_path / "b", **kw)[1]
     assert a["history"] == b["history"]
+
+
+def test_short_trial_is_not_reused(fake_dsb, tmp_path, small, capsys):
+    """Un essai à 1 epoch ne doit pas passer pour l'entraînement complet."""
+    root, truth = fake_dsb
+    data = C.build_datasets(root, make_splits(truth), (64, 64))
+    kw = dict(batch_size=4, device=torch.device("cpu"))
+    C.run_condition("unet", 0, data, tmp_path, epochs=1, **kw)
+    _, ckpt = C.run_condition("unet", 0, data, tmp_path, epochs=2, **kw)
+    assert "autres réglages" in capsys.readouterr().out
+    assert len(ckpt["history"]["val_loss"]) == 2
