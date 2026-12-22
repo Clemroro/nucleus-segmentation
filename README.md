@@ -1,131 +1,64 @@
-# Nucleus Segmentation — Data Science Bowl 2018
+# Nucleus Segmentation : Data Science Bowl 2018
 
-Projet personnel M1 MIASHS — Segmentation automatique de noyaux cellulaires par deep learning.
+Projet personnel (M1 MIASHS, Université Paul Valéry Montpellier) : segmentation de noyaux cellulaires par deep learning, avec PyTorch.
 
 ## Objectif
 
-Détecter et segmenter les noyaux cellulaires dans des images microscopiques hétérogènes
-(fluorescence, brightfield, H&E...) via un **U-Net**, avec quantification d'incertitude
-par **Conformal Prediction**.
+Segmenter les noyaux cellulaires dans des images de microscopie hétérogènes (fluorescence, lumière transmise, coloration H&E) avec un U-Net, et mesurer l'apport de l'architecture et de la fonction de perte.
 
-Compétition Kaggle : [2018 Data Science Bowl](https://www.kaggle.com/c/data-science-bowl-2018)
+Données : [2018 Data Science Bowl](https://www.kaggle.com/c/data-science-bowl-2018) (Kaggle), 570 images d'entraînement et 100 de validation.
 
----
+## Résultats
+
+Entraînement sur GPU (Google Colab), 50 epochs, même découpage pour les trois modèles.
+
+| Modèle | Skip connections | Perte pondérée aux bords | Loss de validation | IoU | Dice |
+|---|---|---|---|---|---|
+| SimpleSegNet (baseline) | Non | Non | 0,160 | non calculé | non calculé |
+| **U-Net** | Oui | Non | **0,118** | **0,834** | **0,904** |
+| U-Net + border weight map | Oui | Oui | 0,137 | 0,783 | 0,870 |
+
+La perte pondérée aux bords, proposée dans l'article U-Net pour séparer les noyaux qui se touchent, n'améliore pas ces scores ici.
 
 ## Structure du projet
 
 ```
 nucleus-segmentation/
-├── data/
-│   ├── raw/                  # Images brutes (stage1_train, stage1_test, stage2_test)
-│   └── processed/            # Données prétraitées (patches, augmentations)
 ├── notebooks/
-│   ├── 01_exploration.ipynb       # EDA : distribution des images, visualisation masques
-│   ├── 02_training.ipynb          # Entraînement U-Net
-│   ├── 02_training_GC.ipynb       # Variante Google Colab (GPU)
-│   ├── 03_testing.ipynb           # Inférence test set + RLE + soumissions Kaggle
-│   └── 04_conformal_prediction.ipynb # Conformal Prediction (calibration + intervalles)
+│   ├── 01_exploration.ipynb     # Exploration des images et des masques
+│   ├── 02_training.ipynb        # Entraînement et comparaison des modèles
+│   ├── 02_training_GC.ipynb     # Version Google Colab (GPU), avec les résultats
+│   └── 03_testing.ipynb         # Prédiction sur le jeu de test, format Kaggle
 ├── src/
-│   ├── data/
-│   │   ├── dataset.py        # Dataset PyTorch (chargement + masques RLE)
-│   │   ├── augmentation.py   # Pipeline albumentations
-│   │   └── rle.py            # Encode/decode Run-Length Encoding
-│   ├── models/
-│   │   ├── unet.py           # Architecture U-Net
-│   │   └── losses.py         # Dice loss, BCE+Dice, weighted loss map
-│   ├── utils/
-│   │   ├── metrics.py        # Mean IoU (seuils multiples), Dice score
-│   │   └── visualization.py  # Affichage image + masque + prédiction
-│   └── predict/
-│       ├── inference.py      # Inférence sur le test set
-│       └── conformal.py      # Conformal Prediction (split CP, MAPIE)
+│   ├── data/                    # Dataset, augmentations, encodage RLE, weight map
+│   ├── models/                  # U-Net, baseline, fonctions de perte
+│   └── utils/                   # Métriques (IoU, Dice)
 ├── scripts/
-│   ├── train.py              # Script d'entraînement CLI
-│   ├── predict.py            # Script de génération des soumissions
-│   └── setup_env.sh          # Setup environnement virtuel
-├── outputs/
-│   ├── checkpoints/          # Poids du modèle (.pth) — non versionné
-│   ├── submissions/          # Fichiers de soumission CSV Kaggle
-│   └── figures/              # Plots, courbes d'entraînement
-├── requirements.txt
-├── .gitignore
-└── README.md
+│   ├── train.py                 # Entraînement en ligne de commande
+│   └── setup_env.sh             # Création de l'environnement
+├── test_dataset.py
+└── requirements.txt
 ```
-
----
-
-## Techniques & Améliorations
-
-- **Augmentations d'images** : rotation, flip, elastic deformation (albumentations)
-- **Loss functions** : Dice loss, BCE + Dice, weighted loss maps (border weighting)
-- **Conformal Prediction** : quantification d'incertitude avec intervalles de confiance
-- **Post-processing** : morphological operations, RLE encoding pour soumissions Kaggle
-
----
 
 ## Installation
 
-### 1. Cloner le repo
-
 ```bash
-git clone https://github.com/<TON_USERNAME>/nucleus-segmentation.git
+git clone https://github.com/GunLocked/nucleus-segmentation.git
 cd nucleus-segmentation
-```
-
-### 2. Créer et activer l'environnement virtuel
-
-```bash
 python3 -m venv venv
-source venv/bin/activate        # Linux / macOS
-# venv\Scripts\activate         # Windows
-```
-
-### 3. Installer les dépendances
-
-```bash
-pip install --upgrade pip
+source venv/bin/activate        # Windows : venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
-### 4. Placer les données Kaggle
-
-Télécharger les données depuis [Kaggle DSB 2018](https://www.kaggle.com/c/data-science-bowl-2018/data)
-et les placer dans `data/raw/` :
-
-```
-data/raw/
-├── stage1_train/
-├── stage1_test/
-└── stage2_test/       # disponible en stage 2
-```
-
----
+Télécharger les données depuis Kaggle et placer `stage1_train/` et `stage1_test/` dans `data/raw/`.
 
 ## Utilisation
 
-### Entraînement
-
 ```bash
 python scripts/train.py --epochs 50 --batch_size 8 --lr 1e-4
-```
-
-### Génération des prédictions
-
-```bash
-python scripts/predict.py --checkpoint outputs/checkpoints/best_model.pth
-# → génère outputs/submissions/submission.csv
-```
-
-### Notebooks
-
-```bash
 jupyter notebook notebooks/
 ```
 
----
+## Référence
 
-## Références
-
-- **U-Net** — Ronneberger, Fischer, Brox — MICCAI 2015
-- **Conformal Prediction** — Angelopoulos & Bates — arXiv:2107.07511 (2022)
-- **Genome Integration + DL** — Naert et al. — Nature Biotechnology (2025)
+Ronneberger, Fischer, Brox, *U-Net: Convolutional Networks for Biomedical Image Segmentation*, MICCAI 2015.
