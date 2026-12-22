@@ -3,6 +3,7 @@ dataset.py — Dataset PyTorch pour DSB 2018 (nucleus segmentation)
 """
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Callable, Optional
 
@@ -31,6 +32,10 @@ class NucleusDataset(Dataset):
         ids:       liste explicite d'IDs ; si None, tous les sous-dossiers sont utilisés
         transform: callable albumentations — signature ``f(image=..., mask=...)``
         img_size:  (H, W) de redimensionnement ; None conserve la taille d'origine
+        weight_maps: {id: carte (H, W) float32} ; ajoute la clé "weight" au sample.
+                     La carte est augmentée avec l'image et le masque.
+        cache:     charge images et masques en mémoire une seule fois. Une image a
+                   ~44 fichiers de masques : les relire à chaque epoch coûte cher.
     """
 
     def __init__(
@@ -39,8 +44,11 @@ class NucleusDataset(Dataset):
         ids: Optional[list[str]] = None,
         transform: Optional[Callable] = None,
         img_size: Optional[tuple[int, int]] = (256, 256),
+        weight_maps: Optional[dict[str, np.ndarray]] = None,
+        cache: bool = False,
     ):
         self.root = Path(root)
+        self.weight_maps = weight_maps
         self.transform = transform
         self.img_size = img_size
 
@@ -56,6 +64,11 @@ class NucleusDataset(Dataset):
                 "https://www.kaggle.com/c/data-science-bowl-2018/data"
             )
 
+        self._cache: Optional[list[tuple[np.ndarray, np.ndarray]]] = None
+        if cache:
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                self._cache = list(pool.map(self._load_pair, self.ids))
+
     # ── Propriétés utiles ───────────────────────────────────────────────────
 
     def __len__(self) -> int:
@@ -66,6 +79,10 @@ class NucleusDataset(Dataset):
         return next(sample_dir.glob("*.png"))
 
     # ── Chargement ──────────────────────────────────────────────────────────
+
+    def _load_pair(self, sample_id: str) -> tuple[np.ndarray, np.ndarray]:
+        sample_dir = self.root / sample_id
+        return self._load_image(sample_dir), self._load_mask(sample_dir)
 
     def _load_image(self, sample_dir: Path) -> np.ndarray:
         img_path = next((sample_dir / "images").glob("*.png"))
@@ -89,6 +106,18 @@ class NucleusDataset(Dataset):
             combined = np.maximum(combined, np.array(m, dtype=np.uint8))
         return combined
 
+    def load_instances(self, sample_id: str) -> np.ndarray:
+        """Carte des noyaux annotés (H, W) : 0 = fond, 1..K = un numéro par noyau."""
+        sample_dir = self.root / sample_id
+        h, w = self.img_size if self.img_size else self._native_size(sample_dir)
+        labels = np.zeros((h, w), dtype=np.int32)
+        for k, mask_path in enumerate(sorted((sample_dir / "masks").glob("*.png")), start=1):
+            m = Image.open(mask_path).convert("L")
+            if self.img_size:
+                m = m.resize((w, h), Image.NEAREST)
+            labels[np.array(m) > 0] = k
+        return labels
+
     def _native_size(self, sample_dir: Path) -> tuple[int, int]:
         img_path = next((sample_dir / "images").glob("*.png"))
         with Image.open(img_path) as img:
@@ -98,13 +127,17 @@ class NucleusDataset(Dataset):
     # ── __getitem__ ─────────────────────────────────────────────────────────
 
     def __getitem__(self, idx: int) -> dict[str, torch.Tensor | str]:
-        sample_dir = self.root / self.ids[idx]
-        image = self._load_image(sample_dir)  # (H, W, 3)  uint8
-        mask = self._load_mask(sample_dir)    # (H, W)     uint8
+        # image (H, W, 3) uint8 — mask (H, W) uint8 — weight (H, W) float32
+        image, mask = self._cache[idx] if self._cache else self._load_pair(self.ids[idx])
+        weight = self.weight_maps[self.ids[idx]] if self.weight_maps is not None else None
 
         if self.transform:
-            aug = self.transform(image=image, mask=mask)
+            targets = {"image": image, "mask": mask}
+            if weight is not None:
+                targets["weight_map"] = weight
+            aug = self.transform(**targets)
             image, mask = aug["image"], aug["mask"]
+            weight = aug.get("weight_map")
 
         # numpy → tensor
         # Deux cas selon que le transform inclut PerChannelNormalize ou non :
@@ -119,7 +152,10 @@ class NucleusDataset(Dataset):
         if isinstance(mask, np.ndarray):
             mask = torch.from_numpy(mask).unsqueeze(0).float() / 255.0
 
-        return {"image": image, "mask": mask, "id": self.ids[idx]}
+        sample = {"image": image, "mask": mask, "id": self.ids[idx]}
+        if weight is not None:
+            sample["weight"] = torch.from_numpy(np.ascontiguousarray(weight)).unsqueeze(0)
+        return sample
 
     # ── Statistiques (sans transform) ───────────────────────────────────────
 
@@ -155,6 +191,9 @@ def build_dataloaders(
 ) -> tuple[DataLoader, DataLoader]:
     """
     Construit les DataLoaders train / val depuis ``stage1_train``.
+
+    Ancien découpage en 2 lots (570 / 100), conservé pour réévaluer les
+    checkpoints de mai 2026. Les nouveaux entraînements utilisent ``splits.py``.
 
     Le split est reproductible via ``seed``.  Les transforms peuvent différer
     entre train (augmentations) et val (resize seul).

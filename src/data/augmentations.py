@@ -31,6 +31,7 @@ Usage :
 """
 from __future__ import annotations
 
+import cv2
 import numpy as np
 import albumentations as A
 from albumentations.core.transforms_interface import ImageOnlyTransform
@@ -71,7 +72,10 @@ class PerChannelNormalize(ImageOnlyTransform):
 # ── Pipelines publics ────────────────────────────────────────────────────────
 
 
-def get_train_transform(img_size: tuple[int, int] = (256, 256)) -> A.Compose:
+def get_train_transform(
+    img_size: tuple[int, int] = (256, 256),
+    seed: int | None = None,
+) -> A.Compose:
     """Pipeline d'augmentation pour le split *train*.
 
     Ordre des transforms :
@@ -81,6 +85,12 @@ def get_train_transform(img_size: tuple[int, int] = (256, 256)) -> A.Compose:
     ``img_size`` est conservé pour compatibilité avec la signature de
     ``build_dataloaders`` mais le redimensionnement est déjà fait dans
     ``NucleusDataset._load_image`` / ``_load_mask``.
+
+    ``weight_map`` est déclarée comme une cible de type masque : elle subit
+    exactement la même géométrie que l'image. Sans cela, elle garde son
+    orientation d'origine et les poids tombent au mauvais endroit.
+
+    ``seed`` rend la suite d'augmentations reproductible.
     """
     return A.Compose(
         [
@@ -94,11 +104,14 @@ def get_train_transform(img_size: tuple[int, int] = (256, 256)) -> A.Compose:
             A.ElasticTransform(
                 alpha=60,
                 sigma=6,
+                border_mode=cv2.BORDER_REFLECT_101,
                 p=0.3,
             ),
             # ── Normalisation (toujours appliquée, après géométrie) ───────────
             PerChannelNormalize(p=1.0),
-        ]
+        ],
+        additional_targets={"weight_map": "mask"},
+        seed=seed,
     )
 
 

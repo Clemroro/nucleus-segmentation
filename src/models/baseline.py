@@ -3,12 +3,15 @@ baseline.py — SimpleSegNet : encodeur-décodeur naïf sans skip connections
 
 Objectif : servir de baseline dans une ablation study face au U-Net.
 
-Différence architecturale unique avec le U-Net :
-  • U-Net      : les features de l'encodeur sont concaténées aux features
-                 du décodeur à chaque niveau (skip connections).
-  • SimpleSegNet: le décodeur ne reçoit QUE la sortie du bottleneck,
-                 upsamplée progressivement. Aucune information locale
-                 de l'encodeur n'est réinjectée.
+Deux différences architecturales avec le U-Net :
+  • Skip connections : le U-Net concatène les features de l'encodeur à celles
+                       du décodeur ; ici le décodeur ne reçoit QUE la sortie du
+                       bottleneck, upsamplée progressivement.
+  • Upsampling       : convolution transposée (apprise) dans le U-Net,
+                       interpolation bilinéaire (non apprise) ici.
+
+L'écart de score mesure donc les deux effets ensemble. Les skip connections en
+sont la cause attendue principale, mais cette expérience ne les isole pas.
 
 Les deux modèles partagent :
   • Le même bloc de base DoubleConv (Conv3×3 → BN → ReLU × 2)

@@ -11,7 +11,7 @@ scikit-image>=0.22.0
 scipy>=1.12.0
 
 # ── Data Augmentation ─────────────────────────────────────────────────────────
-albumentations>=1.4.0
+albumentations>=2.0.0,<3
 
 # ── Uncertainty Quantification (Conformal Prediction) ─────────────────────────
 mapie>=0.8.0
@@ -33,3 +33,6 @@ ipywidgets>=8.1.0
 pyyaml>=6.0.1
 python-dotenv>=1.0.0
 click>=8.1.0
+
+# ── Tests ─────────────────────────────────────────────────────────────────────
+pytest>=8.0.0

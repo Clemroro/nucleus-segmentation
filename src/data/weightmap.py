@@ -1,30 +1,43 @@
 """
 weightmap.py — Border weight map (U-Net paper, Ronneberger 2015, Eq. 2)
 
-Formule :
+Formule du papier :
     w(x) = wc(x) + w0 * exp( -(d1(x) + d2(x))² / (2*σ²) )
 
+Version utilisée ici :
+    w(x) = 1 + w0 * exp( -(d1(x) + d2(x))² / (2*σ²) )   si x est dans le fond
+    w(x) = 1                                            si x est dans un noyau
+
 Où :
-    wc(x)  = pondération d'équilibre de classes (inverse des fréquences)
-    d1(x)  = distance du pixel x à la bordure du noyau le plus proche
-    d2(x)  = distance du pixel x à la bordure du deuxième noyau le plus proche
+    d1(x)  = distance du pixel x au noyau le plus proche
+    d2(x)  = distance du pixel x au deuxième noyau le plus proche
     w0     = amplitude du pic de bordure (papier : 10)
     σ      = largeur du pic (papier : 5 pixels)
 
+Deux différences avec la première version du projet :
+  1. wc(x), qui équilibre les classes, est remplacé par 1. La BCE a déjà
+     pos_weight=6.2 pour cela ; garder les deux comptait le déséquilibre deux
+     fois et donnait des poids jusqu'à 3275 sur les images presque vides.
+     Conséquence utile : U-Net et U-Net+WM ne diffèrent plus que par le terme
+     de bordure, la comparaison isole bien son effet.
+  2. Le terme de bordure ne s'applique qu'au fond. Dans un noyau, d1 = 0 : la
+     formule y donnerait aussi un poids fort, ce qui pousserait à prédire
+     « noyau » alors que le but est d'apprendre le fond qui sépare.
+
 Intuition :
-    Les pixels situés dans le mince espace entre deux noyaux qui se touchent
-    ont d1 et d2 tous les deux faibles → d1+d2 faible → exp grand → poids élevé.
-    Le réseau reçoit un signal d'entraînement amplifié sur ces zones critiques,
-    ce qui l'oblige à apprendre la ligne de séparation entre les noyaux adjacents.
+    Entre deux noyaux proches, d1 et d2 sont faibles → exp grand → poids élevé.
+    Fusionner deux noyaux coûte donc cher au réseau.
 """
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from typing import Optional
 
 import numpy as np
 from PIL import Image
 from scipy.ndimage import distance_transform_edt
-from tqdm.notebook import tqdm
+from tqdm.auto import tqdm
 
 
 def compute_border_weight_map(
@@ -39,64 +52,32 @@ def compute_border_weight_map(
         sample_dir: dossier du sample (contient images/ et masks/)
         img_size:   (H, W) cible — doit correspondre à celui du dataset
         w0:         amplitude du pic de bordure (défaut papier : 10)
-        sigma:      demi-largeur du pic en pixels (défaut papier : 5)
+        sigma:      largeur du pic en pixels (défaut papier : 5)
 
     Returns:
-        np.ndarray float32 de forme (H, W), valeurs ≥ 1
+        np.ndarray float32 de forme (H, W), valeurs entre 1 et 1 + w0
     """
     h, w = img_size
-    sample_dir = Path(sample_dir)
-    mask_paths = sorted((sample_dir / "masks").glob("*.png"))
+    masks = []
+    for path in sorted((Path(sample_dir) / "masks").glob("*.png")):
+        m = np.array(Image.open(path).convert("L").resize((w, h), Image.NEAREST)) > 0
+        if m.any():                       # un très petit noyau peut disparaître au resize
+            masks.append(m)
 
-    if not mask_paths:
+    if len(masks) < 2:                    # pas de deuxième noyau : pas de bordure commune
         return np.ones((h, w), dtype=np.float32)
 
-    # ── Chargement des masques d'instances ──────────────────────────────────
-    masks: list[np.ndarray] = []
-    for mp in mask_paths:
-        m = Image.open(mp).convert("L").resize((w, h), Image.NEAREST)
-        masks.append(np.array(m) > 0)            # bool (H, W)
+    # d1 <= d2 : les deux plus petites distances, mises à jour noyau par noyau
+    d1 = np.full((h, w), np.inf)
+    d2 = np.full((h, w), np.inf)
+    for m in masks:
+        d = distance_transform_edt(~m)    # distance de chaque pixel à ce noyau
+        d2 = np.minimum(d2, np.maximum(d1, d))
+        d1 = np.minimum(d1, d)
 
-    n = len(masks)
-
-    # ── wc : pondération d'équilibre de classes ───────────────────────────
-    merged  = np.logical_or.reduce(masks).astype(np.float32)
-    n_pos   = float(merged.sum())
-    n_total = float(h * w)
-    n_neg   = n_total - n_pos
-
-    if n_pos == 0:
-        wc = np.ones((h, w), dtype=np.float32)
-    else:
-        # Poids inversement proportionnel à la fréquence de classe
-        freq_pos = n_pos / n_total
-        freq_neg = n_neg / n_total
-        wc = np.where(merged > 0,
-                      freq_neg / (freq_pos + 1e-6),
-                      freq_pos / (freq_neg + 1e-6)).astype(np.float32)
-        wc /= wc.mean() + 1e-6       # normalisation : mean(wc) = 1
-
-    if n < 2:
-        # Pas assez d'instances pour calculer d2 → renvoyer wc seul
-        return wc
-
-    # ── Distances à la bordure de chaque instance ─────────────────────────
-    # distance_transform_edt(~mask_i) : distance de chaque pixel au pixel
-    # le plus proche appartenant à l'instance i.
-    # Pour un pixel de fond : approxime la distance à la bordure de l'instance.
-    dists = np.stack(
-        [distance_transform_edt(~m) for m in masks], axis=0
-    )  # (N, H, W)
-
-    dists.sort(axis=0)          # tri croissant par pixel
-    d1 = dists[0]               # distance au noyau le plus proche
-    d2 = dists[1]               # distance au deuxième noyau le plus proche
-
-    # ── Terme de bordure (Eq. 2 du papier) ───────────────────────────────
-    border_w = w0 * np.exp(-((d1 + d2) ** 2) / (2.0 * sigma ** 2))
-
-    weight_map = wc + border_w
-    return weight_map.astype(np.float32)
+    border = w0 * np.exp(-((d1 + d2) ** 2) / (2.0 * sigma ** 2))
+    background = ~np.logical_or.reduce(masks)
+    return (1.0 + border * background).astype(np.float32)
 
 
 def precompute_weight_maps(
@@ -104,21 +85,23 @@ def precompute_weight_maps(
     img_size: tuple[int, int] = (256, 256),
     w0: float = 10.0,
     sigma: float = 5.0,
+    ids: Optional[list[str]] = None,
 ) -> dict[str, np.ndarray]:
-    """Précalcule les weight maps pour tous les samples du dataset.
+    """Précalcule les weight maps une seule fois (les distances coûtent cher).
 
-    Le calcul (distance transforms) est coûteux mais effectué une seule fois ;
-    le dict résultant est réutilisé à chaque epoch.
+    Args:
+        ids: samples à traiter ; None = tous. Seul le train en a besoin.
 
     Returns:
         dict {sample_id: weight_map (H, W) float32}
     """
     data_dir = Path(data_dir)
-    sample_ids = sorted([d.name for d in data_dir.iterdir() if d.is_dir()])
+    if ids is None:
+        ids = sorted(d.name for d in data_dir.iterdir() if d.is_dir())
 
-    weight_maps: dict[str, np.ndarray] = {}
-    for sid in tqdm(sample_ids, desc="Weight maps"):
-        weight_maps[sid] = compute_border_weight_map(
-            data_dir / sid, img_size, w0, sigma
-        )
-    return weight_maps
+    def one(sid: str) -> np.ndarray:
+        return compute_border_weight_map(data_dir / sid, img_size, w0, sigma)
+
+    with ThreadPoolExecutor() as pool:
+        maps = list(tqdm(pool.map(one, ids), total=len(ids), desc="Weight maps"))
+    return dict(zip(ids, maps))

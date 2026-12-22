@@ -73,3 +73,7 @@ pip-freeze.txt
 
 # ── Configuration locale ──────────────────────────────────────────────────────
 .claude/settings.local.json
+
+# ── Résultats publiés (exception aux règles *.csv et *.png) ───────────────────
+!results/
+!results/**

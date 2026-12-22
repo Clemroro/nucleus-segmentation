@@ -7,13 +7,15 @@ Deux niveaux d'API :
         iou_score(pred, target)    → tensor scalaire, moyenne sur le batch
         dice_score(pred, target)   → tensor scalaire, moyenne sur le batch
 
-  • Fonction numpy (Kaggle officiel) — utilisée à l'évaluation finale :
-        mean_iou_at_thresholds(pred_mask, true_mask)
+  • Fonctions numpy — utilisées à l'évaluation finale :
+        label_components(mask)              → un numéro par noyau prédit
+        dsb_score(pred_labels, true_labels) → métrique du DSB 2018, noyau par noyau
 """
 from __future__ import annotations
 
 import numpy as np
 import torch
+from scipy import ndimage
 
 
 # ── Métriques PyTorch (boucle d'entraînement) ───────────────────────────────
@@ -68,34 +70,52 @@ def dice_score(
     return dice.mean()
 
 
-# ── Métrique Kaggle officielle (numpy, évaluation finale) ───────────────────
+# ── Métrique du DSB 2018 (numpy, évaluation finale) ─────────────────────────
 
-def _iou_numpy(pred_mask: np.ndarray, true_mask: np.ndarray) -> float:
-    """IoU entre deux masques binaires numpy 2D."""
-    intersection = np.logical_and(pred_mask, true_mask).sum()
-    union        = np.logical_or(pred_mask, true_mask).sum()
-    return float(intersection / union) if union > 0 else 1.0
+DSB_THRESHOLDS = np.arange(0.5, 1.0, 0.05)
 
 
-def mean_iou_at_thresholds(
-    pred_mask: np.ndarray,
-    true_mask: np.ndarray,
-    thresholds: list[float] | None = None,
-) -> float:
-    """Métrique officielle Kaggle DSB 2018.
+def label_components(mask: np.ndarray) -> np.ndarray:
+    """Numérote les composantes connexes : 0 = fond, 1..K = noyaux prédits.
 
-    Moyenne des précisions sur les seuils IoU de 0.50 à 0.95 (pas de 0.05).
-
-    Args:
-        pred_mask:  masque binaire prédit (bool ou 0/1), shape (H, W)
-        true_mask:  masque de vérité terrain, shape (H, W)
-        thresholds: liste de seuils IoU (défaut : [0.50, 0.55, …, 0.95])
-
-    Returns:
-        score float entre 0 et 1
+    Deux noyaux qui se touchent dans le masque prédit forment une seule
+    composante : le score DSB pénalise donc les fusions, pas l'IoU pixel.
     """
-    if thresholds is None:
-        thresholds = np.arange(0.5, 1.0, 0.05).tolist()
+    labels, _ = ndimage.label(mask)
+    return labels
 
-    iou = _iou_numpy(pred_mask, true_mask)
-    return float(np.mean([1.0 if iou >= t else 0.0 for t in thresholds]))
+
+def instance_iou_matrix(pred_labels: np.ndarray, true_labels: np.ndarray) -> np.ndarray:
+    """IoU entre chaque noyau prédit (lignes) et chaque vrai noyau (colonnes)."""
+    # Renumérotation 0..K sans trou (le fond reste 0)
+    pred = np.searchsorted(np.unique(np.append(pred_labels, 0)), pred_labels)
+    true = np.searchsorted(np.unique(np.append(true_labels, 0)), true_labels)
+    n_pred, n_true = pred.max() + 1, true.max() + 1
+
+    inter = np.bincount((pred * n_true + true).ravel(), minlength=n_pred * n_true)
+    inter = inter.reshape(n_pred, n_true)
+    union = inter.sum(1, keepdims=True) + inter.sum(0, keepdims=True) - inter
+    return inter[1:, 1:] / np.maximum(union[1:, 1:], 1)      # sans le fond
+
+
+def dsb_score(pred_labels: np.ndarray, true_labels: np.ndarray) -> float:
+    """Métrique du Data Science Bowl 2018 pour une image.
+
+    Pour chaque seuil t de 0.50 à 0.95 :
+        TP = paires (prédit, vrai) d'IoU > t
+        FP = noyaux prédits sans correspondance
+        FN = vrais noyaux manqués
+        score(t) = TP / (TP + FP + FN)
+    On retourne la moyenne sur les 10 seuils.
+
+    Comme t >= 0.5, un noyau ne peut pas avoir deux correspondances.
+    """
+    iou = instance_iou_matrix(pred_labels, true_labels)
+    n_pred, n_true = iou.shape
+    if n_pred == 0 and n_true == 0:
+        return 1.0
+    scores = []
+    for t in DSB_THRESHOLDS:
+        tp = int((iou > t).sum())
+        scores.append(tp / (n_pred + n_true - tp))          # TP+FP+FN = P+V-TP
+    return float(np.mean(scores))
