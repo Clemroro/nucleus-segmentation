@@ -1,0 +1,5 @@
+,images de calibration,seuil t,noyaux manqués,aire / aire réelle (médiane)
+"Source | calibré fluorescence, testé fluorescence",54,0.9055,0.093 [0.068 ; 0.123],0.99
+"Source | calibré fluorescence, testé histologie",54,0.9055,0.931 [0.910 ; 0.950],2.15
+"Source | recalibré histologie, testé histologie",68,0.0131,0.096 [0.077 ; 0.117],4.15
+"Fine-tuning k=20 | calibré histologie, testé histologie",48,0.613,0.078 [0.045 ; 0.128],1.19

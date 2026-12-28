@@ -1,0 +1,21 @@
+k,comparaison,métrique,différence,IC 95 % (images),tirages gagnés
+5,Fine-tuning complet - De zéro,iou,-0.027,[-0.036 ; -0.017],0/5
+5,Fine-tuning complet - De zéro,dsb,-0.008,[-0.016 ; +0.001],1/5
+5,"Fine-tuning complet - Fine-tuning, encodeur gelé",iou,0.001,[-0.011 ; +0.015],3/5
+5,"Fine-tuning complet - Fine-tuning, encodeur gelé",dsb,0.023,[+0.012 ; +0.035],5/5
+10,Fine-tuning complet - De zéro,iou,-0.015,[-0.022 ; -0.009],0/5
+10,Fine-tuning complet - De zéro,dsb,-0.008,[-0.015 ; -0.000],0/5
+10,"Fine-tuning complet - Fine-tuning, encodeur gelé",iou,0.008,[-0.004 ; +0.020],3/5
+10,"Fine-tuning complet - Fine-tuning, encodeur gelé",dsb,0.031,[+0.019 ; +0.046],5/5
+20,Fine-tuning complet - De zéro,iou,0.007,[+0.001 ; +0.013],3/5
+20,Fine-tuning complet - De zéro,dsb,-0.0,[-0.007 ; +0.007],3/5
+20,"Fine-tuning complet - Fine-tuning, encodeur gelé",iou,0.014,[+0.007 ; +0.022],5/5
+20,"Fine-tuning complet - Fine-tuning, encodeur gelé",dsb,0.03,[+0.016 ; +0.048],5/5
+40,Fine-tuning complet - De zéro,iou,0.011,[+0.005 ; +0.017],4/5
+40,Fine-tuning complet - De zéro,dsb,0.003,[-0.005 ; +0.010],2/5
+40,"Fine-tuning complet - Fine-tuning, encodeur gelé",iou,0.022,[+0.014 ; +0.030],5/5
+40,"Fine-tuning complet - Fine-tuning, encodeur gelé",dsb,0.034,[+0.019 ; +0.052],5/5
+68,Fine-tuning complet - De zéro,iou,0.024,[+0.018 ; +0.029],2/2
+68,Fine-tuning complet - De zéro,dsb,0.02,[+0.013 ; +0.026],2/2
+68,"Fine-tuning complet - Fine-tuning, encodeur gelé",iou,0.021,[+0.014 ; +0.029],2/2
+68,"Fine-tuning complet - Fine-tuning, encodeur gelé",dsb,0.036,[+0.020 ; +0.056],2/2

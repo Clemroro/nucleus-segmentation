@@ -1,0 +1,7 @@
+garantie,alpha,risque moyen,garantie respectée,découpages au-dessus de alpha
+pixels mal couverts,0.1,0.08744070053100586,True,19%
+pixels mal couverts,0.05,0.03626909962822409,True,6%
+pixels mal couverts,0.02,0.005627245622522691,True,0%
+noyaux manqués,0.1,0.08672902319860873,True,20%
+noyaux manqués,0.05,0.036107142756226326,True,7%
+noyaux manqués,0.02,0.0058247818015159025,True,0%
