@@ -15,7 +15,7 @@ Données : [2018 Data Science Bowl](https://www.kaggle.com/c/data-science-bowl-2
 - **U-Net bat la baseline** : IoU de 0,818 contre 0,745 sur des images jamais vues, avec les trois graines testées.
 - **La carte de poids n'a pas d'effet démontré** : le signe de l'écart change selon la graine.
 - **La garantie conforme est respectée** : pour une cible de 5 % de noyaux manqués, on en manque 3,6 % en moyenne sur 2000 découpages.
-- **Le transfert n'aide pas avec 5 ou 10 images**, contrairement à ce que j'attendais. Il aide un peu à partir de 20.
+- **Le transfert n'aide pas avec 5 ou 10 images**, contrairement à ce que j'attendais. À 20 et 40 images, l'écart est trop faible pour conclure.
 - **La garantie s'effondre quand le domaine change** : 93 % de noyaux manqués pour une cible de 10 %.
 
 ## Protocole
@@ -78,21 +78,21 @@ Un U-Net entraîné uniquement sur la fluorescence est testé sur 40 images d'hi
 | Sur l'histologie | 0,046 [0,035 ; 0,058] |
 | Sur l'histologie inversée | 0,547 [0,497 ; 0,594] |
 
-**Avec k images annotées**, 600 pas d'entraînement pour toutes les méthodes, moyenne de 5 tirages (2 pour k = 68) :
+**Avec k images annotées**, 600 pas d'entraînement pour toutes les méthodes, moyenne de 5 tirages (2 pour k = 68). L'intervalle de la dernière colonne rééchantillonne les images et les tirages :
 
 | k | De zéro | Encodeur gelé | Fine-tuning complet | Complet − de zéro |
 |---|---|---|---|---|
-| 5 | 0,730 | 0,702 | 0,704 | −0,027 [−0,036 ; −0,017] |
-| 10 | 0,734 | 0,711 | 0,719 | −0,015 [−0,022 ; −0,009] |
-| 20 | 0,721 | 0,715 | 0,729 | +0,007 [+0,001 ; +0,013] |
-| 40 | 0,722 | 0,711 | 0,733 | +0,011 [+0,005 ; +0,017] |
-| 68 | 0,712 | 0,714 | 0,735 | +0,024 [+0,018 ; +0,029] |
+| 5 | 0,730 | 0,702 | 0,704 | −0,027 [−0,057 ; −0,006] |
+| 10 | 0,734 | 0,711 | 0,719 | −0,015 [−0,029 ; −0,005] |
+| 20 | 0,721 | 0,715 | 0,729 | +0,007 [−0,003 ; +0,016] |
+| 40 | 0,722 | 0,711 | 0,733 | +0,011 [−0,003 ; +0,028] |
+| 68 | 0,712 | 0,714 | 0,735 | +0,024 [+0,012 ; +0,035] |
 
 ![Score selon le nombre d'images annotées](results/05_transfert/transfert_courbe.png)
 
 - Je m'attendais à un gain maximal avec peu d'images. C'est l'inverse : à k = 5 et 10, partir du modèle source est un peu moins bon que partir de zéro.
 - Cinq images suffisent déjà pour atteindre 0,73 d'IoU en partant de zéro : la marge de gain du transfert était donc faible. Les images d'histologie du jeu de données se ressemblent probablement beaucoup.
-- Le modèle source a appris le contraste inverse. Il doit peut-être d'abord le désapprendre.
+- Le modèle source a appris le contraste inverse. Il doit peut-être d'abord le désapprendre : c'est l'hypothèse testée dans `05b_transfert_contraste.ipynb` (en cours).
 - Le nombre de pas compte autant que la méthode : avec 1800 pas au lieu de 600, l'entraînement de zéro à k = 40 atteint 0,756 (2 tirages). Le fine-tuning n'a pas été testé avec ce budget.
 
 **La garantie conforme ne survit pas au changement de domaine**, car elle suppose que les nouvelles images ressemblent à celles de calibration. Cible : 10 % de noyaux manqués.
@@ -110,7 +110,7 @@ Recalibrer sur le nouveau domaine rétablit la garantie, mais avec un masque qua
 
 - Le test ne contient que 11 images d'histologie et 2 de champ clair : pas de conclusion solide par type, hors fluorescence.
 - SimpleSegNet et U-Net diffèrent par les skip connections **et** par l'upsampling. L'écart mesure les deux ensemble.
-- Dans l'expérience de transfert, certaines images de test et d'entraînement peuvent provenir de la même lame, ce qui avantagerait toutes les méthodes. Il n'y a qu'un seul modèle source, et l'intervalle ne porte que sur les images.
+- Dans l'expérience de transfert, certaines images de test et d'entraînement peuvent provenir de la même lame, ce qui avantagerait toutes les méthodes. Il n'y a qu'un seul modèle source, et k = 68 ne repose que sur 2 tirages.
 - Trois graines ne suffisent pas pour détecter un petit effet de la carte de poids.
 
 ## Ce qui a été corrigé depuis la première version (mai 2026)
@@ -131,7 +131,8 @@ nucleus-segmentation/
 │   ├── 02b_entrainement_v2.ipynb                # Entraînement avec le protocole corrigé
 │   ├── 03_testing.ipynb                         # Soumission au format Kaggle
 │   ├── 04b_prediction_conforme_v2.ipynb         # Prédiction conforme par image
-│   └── 05_transfert.ipynb                       # Transfert fluorescence vers histologie
+│   ├── 05_transfert.ipynb                       # Transfert fluorescence vers histologie
+│   └── 05b_transfert_contraste.ipynb            # Même expérience, contraste aligné
 ├── results/         # Scores par image et figures cités dans ce README
 ├── src/
 │   ├── data/        # Dataset, découpage, type d'imagerie, augmentations, carte de poids
@@ -154,7 +155,7 @@ pytest tests                          # tests, sur de fausses images
 python scripts/summarize_results.py   # recalcule les scores de ce README
 ```
 
-Pour réentraîner, télécharger les données depuis Kaggle et placer `stage1_train/` et `stage1_test/` dans `data/raw/`. Les notebooks `02a`, `02b`, `03`, `04b` et `05` se lancent aussi directement sur Kaggle.
+Pour réentraîner, télécharger les données depuis Kaggle et placer `stage1_train/` et `stage1_test/` dans `data/raw/`. Les notebooks `02a` à `05b` se lancent aussi directement sur Kaggle.
 
 ## Références
 

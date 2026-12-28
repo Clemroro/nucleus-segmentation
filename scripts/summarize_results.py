@@ -15,7 +15,7 @@ sys.path.insert(0, str(ROOT))
 import numpy as np
 import pandas as pd
 
-from src.utils.stats import bootstrap_mean_ci, paired_diff_ci, paired_diff_ci_seeds
+from src.utils.stats import bootstrap_mean_ci, paired_diff_ci_seeds
 
 RESULTS = ROOT / "results"
 METRICS = ["iou", "dice", "dsb"]
@@ -63,10 +63,12 @@ def transfer() -> None:
     df = pd.read_csv(folder / "transfert_par_image.csv")
     runs = df.groupby(["steps", "k", "method", "draw"])["iou"].mean()
     print(runs.groupby(["steps", "k", "method"]).agg(["mean", "min", "max"]).round(3).to_string())
-    main = df[df.steps == 600].groupby(["method", "k", "id"])["iou"].mean()
-    for k in sorted(df["k"].unique()):
-        x, y = main.loc[("full", k)], main.loc[("scratch", k)]
-        print(f"k={k:<3} fine-tuning complet - de zéro | iou {fmt(paired_diff_ci(x, y.loc[x.index]), True)}")
+    main = df[df.steps == 600]
+    for k in sorted(main["k"].unique()):
+        wide = main[main.k == k].pivot(index="id", columns=["method", "draw"], values="iou")
+        diff = (wide["full"] - wide["scratch"]).to_numpy()          # images x tirages
+        print(f"k={k:<3} fine-tuning complet - de zéro | iou {fmt(paired_diff_ci_seeds(diff), True)}"
+              f"  par tirage : {np.round(diff.mean(0), 3).tolist()}")
     print(pd.read_csv(folder / "transfert_conforme.csv", index_col=0).to_string())
 
 
