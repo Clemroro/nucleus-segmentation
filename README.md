@@ -15,8 +15,10 @@ Données : [2018 Data Science Bowl](https://www.kaggle.com/c/data-science-bowl-2
 - **U-Net bat la baseline** : IoU de 0,818 contre 0,745 sur des images jamais vues, avec les trois graines testées.
 - **La carte de poids n'a pas d'effet démontré** : le signe de l'écart change selon la graine.
 - **La garantie conforme est respectée** : pour une cible de 5 % de noyaux manqués, on en manque 3,6 % en moyenne sur 2000 découpages.
-- **Le transfert n'aide pas avec 5 ou 10 images**, contrairement à ce que j'attendais. À 20 et 40 images, l'écart est trop faible pour conclure.
+- **Le transfert ne donne pas un meilleur modèle.** Tel quel, il pénalise même le score avec 5 ou 10 images. Inverser le contraste supprime cette pénalité, mais l'avantage obtenu disparaît quand on entraîne plus longtemps.
 - **La garantie s'effondre quand le domaine change** : 93 % de noyaux manqués pour une cible de 10 %.
+
+Le modèle final n'est donc pas meilleur que celui de la première version. Ce que ce travail apporte, c'est une évaluation fiable : on sait ce qui marche, ce qui ne marche pas, et avec quelle incertitude.
 
 ## Protocole
 
@@ -49,6 +51,8 @@ Différences image par image. L'intervalle rééchantillonne ici les images **et
 | Carte de poids − U-Net, DSB | +0,009 [−0,022 ; +0,036] | +0,024, −0,023, +0,027 |
 
 Avec la graine 42 seule, le gain de la carte de poids semblait significatif. Les deux autres graines montrent qu'on ne peut pas conclure.
+
+**Images officielles de la compétition** (`03_testing.ipynb`) : sur les 65 images de `stage1_test`, à leur taille d'origine, le U-Net (graine 42) obtient un DSB de **0,317** [0,269 ; 0,367]. C'est moins que sur mon lot de test (0,409 avec le même modèle). Les images et la taille d'évaluation changent toutes les deux, donc je ne peux pas dire ce qui explique l'écart.
 
 ![Exemples de prédictions sur le test](results/02b_entrainement/exemples_test.png)
 
@@ -92,8 +96,31 @@ Un U-Net entraîné uniquement sur la fluorescence est testé sur 40 images d'hi
 
 - Je m'attendais à un gain maximal avec peu d'images. C'est l'inverse : à k = 5 et 10, partir du modèle source est un peu moins bon que partir de zéro.
 - Cinq images suffisent déjà pour atteindre 0,73 d'IoU en partant de zéro : la marge de gain du transfert était donc faible. Les images d'histologie du jeu de données se ressemblent probablement beaucoup.
-- Le modèle source a appris le contraste inverse. Il doit peut-être d'abord le désapprendre : c'est l'hypothèse testée dans `05b_transfert_contraste.ipynb` (en cours).
-- Le nombre de pas compte autant que la méthode : avec 1800 pas au lieu de 600, l'entraînement de zéro à k = 40 atteint 0,756 (2 tirages). Le fine-tuning n'a pas été testé avec ce budget.
+- Le modèle source a appris le contraste inverse. Il doit peut-être d'abord le désapprendre.
+
+**Le contraste est-il le blocage ?** J'ai refait l'expérience en inversant les images d'histologie, avec les mêmes tirages et les mêmes graines (`05b_transfert_contraste.ipynb`). Le test principal était fixé avant de voir les résultats : l'IoU à k = 5.
+
+| Comparaison à k = 5 | Différence d'IoU | Tirages gagnés |
+|---|---|---|
+| Fine-tuning inversé − fine-tuning normal | +0,023 [+0,004 ; +0,054] | 4/5 |
+| Fine-tuning inversé − de zéro | −0,003 [−0,014 ; +0,008] | 1/5 |
+| Témoin, de zéro : inversé − normal | 0,000 [−0,007 ; +0,005] | 3/5 |
+
+Le contraste gênait bien le transfert, mais ce n'est pas la seule explication : une fois corrigé, le fine-tuning rejoint l'entraînement de zéro sans le dépasser. Le témoin montre que l'inversion n'aide pas en elle-même.
+
+Pour les autres valeurs de k (analyse exploratoire) :
+
+| k | Pas | De zéro | Fine-tuning normal | Fine-tuning inversé | Inversé − de zéro |
+|---|---|---|---|---|---|
+| 10 | 600 | 0,734 | 0,719 | 0,733 | −0,001 [−0,012 ; +0,009] |
+| 20 | 600 | 0,721 | 0,729 | 0,739 | +0,018 [+0,007 ; +0,026] |
+| 40 | 600 | 0,722 | 0,733 | 0,743 | +0,021 [+0,006 ; +0,038] |
+| 40 | 1800 | 0,756 | 0,751 | 0,754 | −0,002 [−0,008 ; +0,004] |
+
+![Transfert avec et sans inversion du contraste](results/05b_contraste/contraste_courbe.png)
+
+- Avec 600 pas, le fine-tuning inversé passe devant à partir de k = 20. En score par noyau (DSB), il est devant dès k = 5 (+0,024 [+0,004 ; +0,047]).
+- Avec 1800 pas, les trois méthodes arrivent au même niveau (k = 40, 2 tirages). Ici, le transfert semble faire apprendre plus vite, pas mieux.
 
 **La garantie conforme ne survit pas au changement de domaine**, car elle suppose que les nouvelles images ressemblent à celles de calibration. Cible : 10 % de noyaux manqués.
 
@@ -110,7 +137,8 @@ Recalibrer sur le nouveau domaine rétablit la garantie, mais avec un masque qua
 
 - Le test ne contient que 11 images d'histologie et 2 de champ clair : pas de conclusion solide par type, hors fluorescence.
 - SimpleSegNet et U-Net diffèrent par les skip connections **et** par l'upsampling. L'écart mesure les deux ensemble.
-- Dans l'expérience de transfert, certaines images de test et d'entraînement peuvent provenir de la même lame, ce qui avantagerait toutes les méthodes. Il n'y a qu'un seul modèle source, et k = 68 ne repose que sur 2 tirages.
+- Dans l'expérience de transfert, certaines images de test et d'entraînement peuvent provenir de la même lame, ce qui avantagerait toutes les méthodes. Il n'y a qu'un seul modèle source. Les résultats pour k = 68 et pour 1800 pas ne reposent que sur 2 tirages.
+- Le modèle fusionne encore beaucoup de noyaux qui se touchent, surtout dans les images denses. C'est la première chose à améliorer.
 - Trois graines ne suffisent pas pour détecter un petit effet de la carte de poids.
 
 ## Ce qui a été corrigé depuis la première version (mai 2026)

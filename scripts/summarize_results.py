@@ -72,7 +72,35 @@ def transfer() -> None:
     print(pd.read_csv(folder / "transfert_conforme.csv", index_col=0).to_string())
 
 
+def contrast() -> None:
+    print("\n== Transfert avec contraste inversé (05b)")
+    before = pd.read_csv(RESULTS / "05_transfert/transfert_par_image.csv").assign(contrast="normal")
+    new = pd.read_csv(RESULTS / "05b_contraste/contraste_par_image.csv")
+    df = pd.concat([before, new], ignore_index=True)
+    print(df.groupby(["steps", "k", "contrast", "method"])["iou"].mean().unstack([2, 3]).round(3).to_string())
+
+    full_inv, full, scratch = ("inversé", "full"), ("normal", "full"), ("normal", "scratch")
+    pairs = {"inversé - normal": (full_inv, full), "inversé - de zéro": (full_inv, scratch),
+             "témoin de zéro : inversé - normal": (("inversé", "scratch"), scratch)}
+    for (steps, k), g in df.groupby(["steps", "k"]):
+        for name, (a, b) in pairs.items():
+            for m in ["iou", "dsb"]:
+                wide = g.pivot(index="id", columns=["contrast", "method", "draw"], values=m).sort_index(axis=1)
+                if a not in wide.columns.droplevel(2) or b not in wide.columns.droplevel(2):
+                    continue
+                diff = (wide[a] - wide[b]).to_numpy()               # images x tirages
+                print(f"{steps:>4} pas  k={k:<3} {name:<34} {m} {fmt(paired_diff_ci_seeds(diff), True)}"
+                      f"  tirages {(diff.mean(0) > 0).sum()}/{diff.shape[1]}")
+
+
+def official_test() -> None:
+    scores = pd.read_csv(RESULTS / "03_stage1_test/stage1_test_par_image.csv")["dsb"]
+    print(f"\n== stage1_test : {len(scores)} images, dsb {fmt(bootstrap_mean_ci(scores))}")
+
+
 if __name__ == "__main__":
     training()
+    official_test()
     conformal()
     transfer()
+    contrast()
